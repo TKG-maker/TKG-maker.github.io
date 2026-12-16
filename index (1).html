@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="卓上サイネージ" />
+  <title>食堂卓上サイネージ プロトタイプ</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; background-color: #0f172a;
+      background-image: radial-gradient(circle at top right, #1e293b 0%, #0f172a 75%);
+      color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; overflow: hidden;
+    }
+    #app {
+      position: relative; width: 100%; height: 100%;
+      padding: env(safe-area-inset-top, 12px) env(safe-area-inset-right, 20px) env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 20px);
+    }
+    .slide { display: none; width: 100%; height: 100%; align-items: center; justify-content: center; animation: fadeIn 0.4s ease; }
+    .slide.active { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+    #app.anim-slide .slide.active { animation: slideIn 0.4s ease; }
+    
+    /* 1. 席の利用時間（タイマーのみ） */
+    .timer-container { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+    .timer-ring-wrapper { position: relative; width: min(74vh, 74vw, 310px); height: min(74vh, 74vw, 310px); display: flex; align-items: center; justify-content: center; }
+    .timer-ring-wrapper svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 14; }
+    .ring-progress { fill: none; stroke: #22c55e; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset 0.5s linear, stroke 0.3s ease; }
+    .timer-text-group { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .timer-label { font-size: clamp(13px, 2vw, 17px); font-weight: 700; color: #94a3b8; letter-spacing: 0.08em; margin-bottom: 4px; }
+    .timer-value { font-size: clamp(44px, 9vw, 76px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; color: #22c55e; transition: color 0.3s ease; }
+
+    /* 2カラム共通 */
+    .two-col { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; width: 100%; max-width: 960px; height: 100%; max-height: 460px; padding: 12px 16px; }
+    .col-visual { flex: 1.05; height: 82%; background: rgba(30, 41, 59, 0.8); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+    .col-info { flex: 0.95; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+    .pill-badge { display: inline-block; width: fit-content; padding: 5px 14px; border-radius: 999px; font-size: clamp(12px, 1.6vw, 14px); font-weight: 700; background: rgba(239, 68, 68, 0.18); color: #ef4444; }
+    .pill-badge.orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; }
+    .heading-lg { font-size: clamp(20px, 3.4vw, 32px); font-weight: 800; line-height: 1.3; }
+    .desc-text { font-size: clamp(13px, 1.7vw, 15px); color: #94a3b8; line-height: 1.55; }
+
+    /* 2. 混雑時間 */
+    .chart-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 13px; font-weight: 700; color: #94a3b8; }
+    .bars-area { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; height: 100%; padding-top: 8px; }
+    .bar-item { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+    .bar-bg { width: 100%; max-width: 34px; height: 100%; background: rgba(255, 255, 255, 0.07); border-radius: 8px; display: flex; align-items: flex-end; overflow: hidden; }
+    .bar-val { width: 100%; border-radius: 8px; transition: height 0.4s ease; }
+    .bar-time { font-size: 11px; font-weight: 700; color: #94a3b8; }
+    .bar-item.now .bar-time { color: #ffffff; }
+    .stats-grid { display: flex; gap: 12px; margin-top: 4px; }
+    .stat-box { flex: 1; background: rgba(255, 255, 255, 0.06); padding: 10px 14px; border-radius: 14px; }
+    .stat-title { font-size: 11px; color: #94a3b8; margin-bottom: 2px; }
+    .stat-num { font-size: clamp(18px, 2.5vw, 24px); font-weight: 800; }
+
+    /* 3. 日替わり定食 */
+    .food-visual { padding: 0; background: #0b1120; position: relative; }
+    .food-visual img, .food-visual svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .price-line { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+    .price-tag { font-size: clamp(26px, 3.8vw, 36px); font-weight: 900; color: #fbbf24; }
+    .stock-tag { font-size: clamp(13px, 1.7vw, 15px); font-weight: 700; padding: 4px 12px; border-radius: 8px; background: rgba(34, 197, 94, 0.18); color: #22c55e; }
+
+    /* コントロール */
+    .top-bar { position: fixed; top: 14px; right: 18px; z-index: 50; display: flex; gap: 8px; }
+    .ctrl-btn { background: rgba(30, 41, 59, 0.9); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .dots-bar { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.7); }
+    .dot { width: 9px; height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.25); cursor: pointer; transition: all 0.3s ease; }
+    .dot.active { width: 24px; background: #ffffff; }
+    body.kiosk-mode .top-bar, body.kiosk-mode .dots-bar { display: none !important; }
+
+    /* 設定モーダル */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-overlay.open { display: flex; }
+    .modal-box { width: 100%; max-width: 680px; max-height: 90vh; background: #1e293b; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12); }
+    .modal-head { padding: 14px 20px; background: #0f172a; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 15px; }
+    .modal-content { padding: 16px 20px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 13px; }
+    @media (max-width: 580px) { .modal-content { grid-template-columns: 1fr; } }
+    .panel-card { background: rgba(15, 23, 42, 0.6); padding: 12px 14px; border-radius: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .panel-card h3 { font-size: 13px; color: #38bdf8; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .row select, .row input[type="text"], .row input[type="number"] { background: #0f172a; color: #fff; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; padding: 5px 8px; font-size: 13px; max-width: 155px; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sm-btn { background: #334155; color: #fff; border: none; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .sm-btn.accent { background: #38bdf8; color: #0f172a; }
+  </style>
+</head>
+<body>
+  <div id="app" class="anim-fade">
+    <div class="top-bar">
+      <button class="ctrl-btn" id="prevBtn">◀</button>
+      <button class="ctrl-btn" id="nextBtn">▶</button>
+      <button class="ctrl-btn" id="openSettingsBtn">⚙️ 表示設定</button>
+    </div>
+
+    <section class="slide active" data-slide="timer">
+      <div class="timer-container">
+        <div class="timer-ring-wrapper">
+          <svg viewBox="0 0 260 260">
+            <circle class="ring-bg" cx="130" cy="130" r="112"></circle>
+            <circle class="ring-progress" id="ringProgress" cx="130" cy="130" r="112" stroke-dasharray="703.7" stroke-dashoffset="483"></circle>
+          </svg>
+          <div class="timer-text-group">
+            <div class="timer-label">席のご利用時間</div>
+            <div class="timer-value" id="timerValue">12:30</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide="crowd">
+      <div class="two-col">
+        <div class="col-visual">
+          <div class="chart-top"><span>時間帯別の混雑状況（11:00〜14:00）</span><span style="color: #38bdf8;">現在 12:30</span></div>
+          <div class="bars-area" id="barsArea"></div>
+        </div>
+        <div class="col-info">
+          <div class="pill-badge" id="crowdBadge">● 混雑ピーク時間帯</div>
+          <h1 class="heading-lg" id="crowdTitle">現在、食堂内が大変混み合っています</h1>
+          <p class="desc-text" id="crowdDesc">13:00以降から徐々に空き席が増え始めます。お食事がお済みの方の譲り合いにご協力ください。</p>
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-title">現在の推定空席率</div><div class="stat-num" id="vacancyNum" style="color: #ef4444;">12%</div></div>
+            <div class="stat-box"><div class="stat-title">空いてくる目安</div><div class="stat-num" id="freeTimeNum" style="color: #38bdf8;">13:10頃</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide="menu">
+      <div class="two-col">
+        <div class="col-visual food-visual" id="foodVisualBox">
+          <svg id="defaultFoodSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+            <rect width="600" height="420" fill="#1e293b"/>
+            <rect x="45" y="45" width="510" height="330" rx="24" fill="#334155" stroke="#475569" stroke-width="4"/>
+            <ellipse cx="240" cy="185" rx="135" ry="95" fill="#f8fafc"/><ellipse cx="240" cy="185" rx="115" ry="78" fill="#e2e8f0"/>
+            <circle cx="180" cy="165" r="34" fill="#4ade80"/><circle cx="195" cy="150" r="26" fill="#86efac"/>
+            <circle cx="255" cy="165" r="30" fill="#d97706"/><circle cx="295" cy="195" r="28" fill="#b45309"/><circle cx="235" cy="210" r="29" fill="#d97706"/>
+            <ellipse cx="265" cy="185" rx="34" ry="18" fill="#fef08a"/>
+            <circle cx="165" cy="305" r="52" fill="#38bdf8"/><circle cx="165" cy="305" r="42" fill="#ffffff"/>
+            <circle cx="315" cy="305" r="46" fill="#7f1d1d"/><circle cx="315" cy="305" r="37" fill="#b45309"/><circle cx="305" cy="298" r="7" fill="#22c55e"/><circle cx="324" cy="312" r="6" fill="#fef08a"/>
+            <circle cx="445" cy="155" r="44" fill="#f8fafc"/><circle cx="445" cy="155" r="32" fill="#fb923c"/>
+            <rect x="395" y="295" width="130" height="6" rx="3" fill="#fde68a"/><rect x="395" y="308" width="130" height="6" rx="3" fill="#fde68a"/>
+          </svg>
+          <img id="uploadedFoodImg" alt="日替わり定食写真" style="display: none;" />
+        </div>
+        <div class="col-info">
+          <div class="pill-badge orange">🍽️ 本日の日替わり定食</div>
+          <h1 class="heading-lg" id="foodTitle">鶏の唐揚げ＆特製タルタル南蛮定食</h1>
+          <p class="desc-text" id="foodDesc">ごはん・お味噌汁・小鉢付き（ライス大盛り無料 / 840 kcal）</p>
+          <div class="price-line"><div class="price-tag" id="foodPrice">¥550</div><div class="stock-tag" id="foodStock">残り 18 食</div></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="dots-bar" id="dotsBar"></div>
+  </div>
+
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-box">
+      <div class="modal-head"><span>⚙️ 卓上サイネージ 表示・デモ設定</span><button class="ctrl-btn" id="closeSettingsBtn">閉じる</button></div>
+      <div class="modal-content">
+        <div class="panel-card">
+          <h3>🔄 画面切り替え設定</h3>
+          <div class="row"><label>自動スライド切り替え</label><input type="checkbox" id="autoPlayCheck" checked /></div>
+          <div class="row"><label>切り替え秒数</label>
+            <select id="intervalSelect"><option value="3000">3秒</option><option value="5000" selected>5秒</option><option value="8000">8秒</option><option value="15000">15秒</option></select>
+          </div>
+          <div class="row"><label>アニメーション</label>
+            <select id="animSelect"><option value="anim-fade" selected>フェード</option><option value="anim-slide">横スライド</option></select>
+          </div>
+          <div class="row"><label>表示する画面</label>
+            <div style="display:flex; gap:8px;">
+              <label><input type="checkbox" class="slide-cb" value="timer" checked /> 時間</label>
+              <label><input type="checkbox" class="slide-cb" value="crowd" checked /> 混雑</label>
+              <label><input type="checkbox" class="slide-cb" value="menu" checked /> 定食</label>
+            </div>
+          </div>
+          <div class="btn-group"><button class="sm-btn accent" id="kioskBtn">本番モード (UI非表示)</button></div>
+          <div style="font-size:11px; color:#94a3b8;">※本番モードは画面をダブルクリック/ダブルタップで解除</div>
+        </div>
+
+        <div class="panel-card">
+          <h3>🧪 デモ用データ調整</h3>
+          <div class="row"><label>タイマー変更</label>
+            <div class="btn-group">
+              <button class="sm-btn" id="tReset">0分</button><button class="sm-btn" id="tPlus10">+10分</button><button class="sm-btn" id="tWarn">22分(黄)</button><button class="sm-btn" id="tOver">36分(赤)</button>
+            </div>
+          </div>
+          <div class="row"><label>混雑状況</label>
+            <select id="crowdSelect"><option value="peak" selected>混雑ピーク (空席12%)</option><option value="moderate">やや混雑 (空席45%)</option><option value="free">空いている (空席78%)</option></select>
+          </div>
+          <div class="row"><label>定食名</label><input type="text" id="inFoodTitle" value="鶏の唐揚げ＆特製タルタル南蛮定食" /></div>
+          <div class="row"><label>価格 / 残り食数</label>
+            <div style="display:flex; gap:6px;"><input type="text" id="inFoodPrice" value="¥550" style="width:70px;" /><input type="number" id="inFoodStock" value="18" style="width:65px;" /></div>
+          </div>
+          <div class="row"><label>定食写真アップロード</label><input type="file" id="inFoodPhoto" accept="image/*" style="max-width:155px; font-size:11px;" /></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      let elapsedSeconds = 12 * 60 + 30, currentIdx = 0, autoPlay = true, intervalMs = 5000, timerId = null;
+      const allSlides = Array.from(document.querySelectorAll(".slide")), dotsBar = document.getElementById("dotsBar");
+      const ringProgress = document.getElementById("ringProgress"), timerValue = document.getElementById("timerValue");
+      const CIRC = 2 * Math.PI * 112;
+
+      function updateTimer() {
+        const m = Math.floor(elapsedSeconds / 60), s = elapsedSeconds % 60;
+        timerValue.textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+        ringProgress.style.strokeDashoffset = CIRC * (1 - Math.min(elapsedSeconds / (40 * 60), 1));
+        const color = m >= 35 ? "#ef4444" : (m >= 20 ? "#eab308" : "#22c55e");
+        ringProgress.style.stroke = color; timerValue.style.color = color;
+      }
+      setInterval(() => { elapsedSeconds++; updateTimer(); }, 1000);
+      updateTimer();
+
+      const hoursData = [
+        { time: "11:00", val: 25 }, { time: "11:30", val: 55 }, { time: "12:00", val: 92 },
+        { time: "12:30", val: 96, now: true }, { time: "13:00", val: 68 }, { time: "13:30", val: 35 }, { time: "14:00", val: 18 }
+      ];
+      const barsArea = document.getElementById("barsArea");
+      hoursData.forEach(d => {
+        const item = document.createElement("div"); item.className = "bar-item" + (d.now ? " now" : "");
+        const col = d.val >= 80 ? "#ef4444" : (d.val >= 50 ? "#eab308" : "#22c55e");
+        item.innerHTML = `<div class="bar-bg"><div class="bar-val" style="height:${d.val}%; background:${col}; opacity:${d.now ? 1 : 0.65};"></div></div><div class="bar-time">${d.time}</div>`;
+        barsArea.appendChild(item);
+      });
+
+      function getActiveSlides() {
+        const checked = Array.from(document.querySelectorAll(".slide-cb:checked")).map(c => c.value);
+        return allSlides.filter(s => checked.includes(s.dataset.slide));
+      }
+      function renderDots(slides) {
+        dotsBar.innerHTML = "";
+        slides.forEach((_, idx) => {
+          const dot = document.createElement("div"); dot.className = "dot" + (idx === currentIdx ? " active" : "");
+          dot.addEventListener("click", () => showSlide(idx)); dotsBar.appendChild(dot);
+        });
+      }
+      function showSlide(idx) {
+        const slides = getActiveSlides(); if (slides.length === 0) return;
+        currentIdx = (idx + slides.length) % slides.length;
+        allSlides.forEach(s => s.classList.remove("active"));
+        slides[currentIdx].classList.add("active");
+        renderDots(slides); restartTimer();
+      }
+      function restartTimer() {
+        if (timerId) clearInterval(timerId);
+        if (autoPlay) timerId = setInterval(() => showSlide(currentIdx + 1), intervalMs);
+      }
+      showSlide(0);
+
+      document.getElementById("prevBtn").addEventListener("click", () => showSlide(currentIdx - 1));
+      document.getElementById("nextBtn").addEventListener("click", () => showSlide(currentIdx + 1));
+
+      let startX = 0; const app = document.getElementById("app");
+      app.addEventListener("touchstart", e => { startX = e.changedTouches[0].screenX; }, { passive: true });
+      app.addEventListener("touchend", e => {
+        if (document.getElementById("settingsModal").classList.contains("open")) return;
+        const dx = e.changedTouches[0].screenX - startX;
+        if (Math.abs(dx) > 40) showSlide(dx < 0 ? currentIdx + 1 : currentIdx - 1);
+      }, { passive: true });
+      app.addEventListener("dblclick", () => document.body.classList.remove("kiosk-mode"));
+
+      const modal = document.getElementById("settingsModal");
+      document.getElementById("openSettingsBtn").addEventListener("click", () => modal.classList.add("open"));
+      document.getElementById("closeSettingsBtn").addEventListener("click", () => modal.classList.remove("open"));
+      document.getElementById("autoPlayCheck").addEventListener("change", e => { autoPlay = e.target.checked; restartTimer(); });
+      document.getElementById("intervalSelect").addEventListener("change", e => { intervalMs = Number(e.target.value); restartTimer(); });
+      document.getElementById("animSelect").addEventListener("change", e => { app.className = e.target.value; });
+      document.querySelectorAll(".slide-cb").forEach(cb => cb.addEventListener("change", () => {
+        if (document.querySelectorAll(".slide-cb:checked").length === 0) { cb.checked = true; return; }
+        showSlide(0);
+      }));
+      document.getElementById("kioskBtn").addEventListener("click", () => { modal.classList.remove("open"); document.body.classList.add("kiosk-mode"); });
+
+      document.getElementById("tReset").addEventListener("click", () => { elapsedSeconds = 0; updateTimer(); });
+      document.getElementById("tPlus10").addEventListener("click", () => { elapsedSeconds += 600; updateTimer(); });
+      document.getElementById("tWarn").addEventListener("click", () => { elapsedSeconds = 22 * 60; updateTimer(); });
+      document.getElementById("tOver").addEventListener("click", () => { elapsedSeconds = 36 * 60; updateTimer(); });
+
+      document.getElementById("crowdSelect").addEventListener("change", e => {
+        const v = e.target.value, badge = document.getElementById("crowdBadge"), title = document.getElementById("crowdTitle");
+        const vac = document.getElementById("vacancyNum"), est = document.getElementById("freeTimeNum");
+        if (v === "peak") {
+          badge.textContent = "● 混雑ピーク時間帯"; badge.style.color = "#ef4444"; badge.style.background = "rgba(239,68,68,0.18)";
+          title.textContent = "現在、食堂内が大変混み合っています"; vac.textContent = "12%"; vac.style.color = "#ef4444"; est.textContent = "13:10頃";
+        } else if (v === "moderate") {
+          badge.textContent = "● やや混雑しています"; badge.style.color = "#eab308"; badge.style.background = "rgba(234,179,8,0.18)";
+          title.textContent = "席は半分ほど埋まっています"; vac.textContent = "45%"; vac.style.color = "#eab308"; est.textContent = "13:00頃";
+        } else {
+          badge.textContent = "● 空席に余裕があります"; badge.style.color = "#22c55e"; badge.style.background = "rgba(34,197,94,0.18)";
+          title.textContent = "現在、スムーズにお座りいただけます"; vac.textContent = "78%"; vac.style.color = "#22c55e"; est.textContent = "現在空席あり";
+        }
+      });
+
+      document.getElementById("inFoodTitle").addEventListener("input", e => document.getElementById("foodTitle").textContent = e.target.value);
+      document.getElementById("inFoodPrice").addEventListener("input", e => document.getElementById("foodPrice").textContent = e.target.value);
+      document.getElementById("inFoodStock").addEventListener("input", e => {
+        const n = Number(e.target.value), el = document.getElementById("foodStock");
+        el.textContent = n > 0 ? `残り ${n} 食` : "本日完売"; el.style.color = n > 5 ? "#22c55e" : "#ef4444";
+      });
+      document.getElementById("inFoodPhoto").addEventListener("change", e => {
+        const file = e.target.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          document.getElementById("defaultFoodSvg").style.display = "none";
+          const img = document.getElementById("uploadedFoodImg"); img.src = ev.target.result; img.style.display = "block";
+        };
+        reader.readAsDataURL(file);
+      });
+    })();
+  </script>
+</body>
+</html>
