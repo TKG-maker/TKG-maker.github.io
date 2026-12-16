@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="卓上サイネージ" />
+  <title>食堂卓上サイネージ（iPhone 13 実機最適化版）</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --accent-green: #22c55e;
+      --accent-yellow: #eab308;
+      --accent-red: #ef4444;
+      --accent-blue: #38bdf8;
+      --accent-orange: #f97316;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      overflow: hidden;
+    }
+
+    /* 外枠なし・画面いっぱいに広がるメインコンテナ */
+    .app-viewport {
+      position: fixed;
+      inset: 0;
+      width: 100dvw;
+      height: 100dvh;
+      padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at top right, #1e293b 0%, #0f172a 70%);
+    }
+
+    /* スライド共通 */
+    .slides-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+    }
+
+    /* アニメーションバリエーション */
+    .anim-slide .slide {
+      transform: translateX(40px);
+    }
+    .anim-slide .slide.active {
+      transform: translateX(0);
+    }
+
+    .anim-zoom .slide {
+      transform: scale(0.94);
+    }
+    .anim-zoom .slide.active {
+      transform: scale(1);
+    }
+
+    /* =========================================
+       1. 経過時間（タイマー要素のみ・中央配置）
+       ========================================= */
+    .timer-only-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+    }
+
+    .timer-ring-box {
+      position: relative;
+      width: min(74dvh, 300px);
+      height: min(74dvh, 300px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .timer-ring-box svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.1);
+      stroke-width: 14;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent-green);
+      stroke-width: 14;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.5s linear, stroke 0.4s ease;
+    }
+
+    .timer-center-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .timer-caption {
+      font-size: clamp(13px, 2vw, 16px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+
+    .timer-digits {
+      font-size: clamp(44px, 8.5vw, 72px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+      color: var(--accent-green);
+      transition: color 0.4s ease;
+    }
+
+    /* =========================================
+       2カラム共通レイアウト（混雑時間・日替わり定食）
+       ========================================= */
+    .two-col-layout {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: clamp(16px, 3vw, 32px);
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      padding: 8px 12px;
+    }
+
+    .visual-panel {
+      width: 100%;
+      height: 100%;
+      max-height: 82dvh;
+      background: rgba(30, 41, 59, 0.75);
+      border-radius: 20px;
+      padding: clamp(14px, 2.5vw, 22px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: clamp(8px, 1.8dvh, 16px);
+      padding-right: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: clamp(12px, 1.6vw, 14px);
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent-blue);
+    }
+
+    .badge.orange {
+      background: rgba(249, 115, 22, 0.18);
+      color: var(--accent-orange);
+    }
+
+    .main-title {
+      font-size: clamp(22px, 3.6vw, 34px);
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .sub-desc {
+      font-size: clamp(13px, 1.8vw, 16px);
+      color: var(--text-sub);
+      line-height: 1.5;
+    }
+
+    /* =========================================
+       2. 混雑時間グラフ
+       ========================================= */
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+    }
+
+    .chart-title {
+      font-size: clamp(13px, 1.7vw, 15px);
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .chart-bars {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      height: 56dvh;
+      padding-top: 12px;
+    }
+
+    .bar-col {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex
