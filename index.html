@@ -6,251 +6,189 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="卓上サイネージ" />
-  <title>食堂卓上サイネージ（iPhone 13 実機最適化版）</title>
+  <title>食堂卓上サイネージ v4</title>
   <style>
-    :root {
-      --bg-color: #0f172a;
-      --card-bg: #1e293b;
-      --text-main: #f8fafc;
-      --text-sub: #94a3b8;
-      --accent-green: #22c55e;
-      --accent-yellow: #eab308;
-      --accent-red: #ef4444;
-      --accent-blue: #38bdf8;
-      --accent-orange: #f97316;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
-      width: 100%;
-      height: 100%;
-      background-color: var(--bg-color);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-      overflow: hidden;
+      width: 100%; height: 100%; background-color: #0f172a;
+      background-image: radial-gradient(circle at top right, #1e293b 0%, #0f172a 75%);
+      color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; overflow: hidden;
     }
+    #app {
+      position: relative; width: 100%; height: 100%;
+      padding: env(safe-area-inset-top, 12px) env(safe-area-inset-right, 20px) env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 20px);
+    }
+    .slide { display: none; width: 100%; height: 100%; align-items: center; justify-content: center; animation: fadeIn 0.4s ease; }
+    .slide.active { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+    #app.anim-slide .slide.active { animation: slideIn 0.4s ease; }
+    
+    /* 1. 席の利用時間 */
+    .timer-container { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+    .timer-ring-wrapper { position: relative; width: min(74vh, 74vw, 310px); height: min(74vh, 74vw, 310px); display: flex; align-items: center; justify-content: center; }
+    .timer-ring-wrapper svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 14; }
+    .ring-progress { fill: none; stroke: #22c55e; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset 0.5s linear, stroke 0.3s ease; }
+    .timer-text-group { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .timer-label { font-size: clamp(13px, 2vw, 17px); font-weight: 700; color: #94a3b8; letter-spacing: 0.08em; margin-bottom: 4px; }
+    .timer-value { font-size: clamp(44px, 9vw, 76px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; color: #22c55e; transition: color 0.3s ease; }
 
-    /* 外枠なし・画面いっぱいに広がるメインコンテナ */
-    .app-viewport {
-      position: fixed;
-      inset: 0;
-      width: 100dvw;
-      height: 100dvh;
-      padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      background: radial-gradient(circle at top right, #1e293b 0%, #0f172a 70%);
-    }
+    /* 2カラム共通 */
+    .two-col { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; width: 100%; max-width: 960px; height: 100%; max-height: 460px; padding: 12px 16px; }
+    .col-visual { flex: 1.05; height: 82%; background: rgba(30, 41, 59, 0.8); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+    .col-info { flex: 0.95; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+    .pill-badge { display: inline-block; width: fit-content; padding: 5px 14px; border-radius: 999px; font-size: clamp(12px, 1.6vw, 14px); font-weight: 700; background: rgba(239, 68, 68, 0.18); color: #ef4444; }
+    .pill-badge.orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; }
+    .heading-lg { font-size: clamp(20px, 3.4vw, 32px); font-weight: 800; line-height: 1.3; }
+    .desc-text { font-size: clamp(13px, 1.7vw, 15px); color: #94a3b8; line-height: 1.55; }
 
-    /* スライド共通 */
-    .slides-wrapper {
-      position: relative;
-      width: 100%;
-      height: 100%;
-    }
+    /* 2. 混雑時間 */
+    .chart-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 13px; font-weight: 700; color: #94a3b8; }
+    .bars-area { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; height: 100%; padding-top: 8px; }
+    .bar-item { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+    .bar-bg { width: 100%; max-width: 34px; height: 100%; background: rgba(255, 255, 255, 0.07); border-radius: 8px; display: flex; align-items: flex-end; overflow: hidden; }
+    .bar-val { width: 100%; border-radius: 8px; transition: height 0.4s ease; }
+    .bar-time { font-size: 11px; font-weight: 700; color: #94a3b8; }
+    .bar-item.now .bar-time { color: #ffffff; }
+    .stats-grid { display: flex; gap: 12px; margin-top: 4px; }
+    .stat-box { flex: 1; background: rgba(255, 255, 255, 0.06); padding: 10px 14px; border-radius: 14px; }
+    .stat-title { font-size: 11px; color: #94a3b8; margin-bottom: 2px; }
+    .stat-num { font-size: clamp(18px, 2.5vw, 24px); font-weight: 800; }
 
-    .slide {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.45s ease, transform 0.45s ease;
-    }
+    /* 3. 日替わり定食 */
+    .food-visual { padding: 0; background: #0b1120; position: relative; }
+    .food-visual img, .food-visual svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .price-line { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+    .price-tag { font-size: clamp(26px, 3.8vw, 36px); font-weight: 900; color: #fbbf24; }
+    .stock-tag { font-size: clamp(13px, 1.7vw, 15px); font-weight: 700; padding: 4px 12px; border-radius: 8px; background: rgba(34, 197, 94, 0.18); color: #22c55e; }
 
-    .slide.active {
-      opacity: 1;
-      pointer-events: auto;
-      transform: translateX(0) scale(1);
-    }
+    /* コントロール */
+    .top-bar { position: fixed; top: 14px; right: 18px; z-index: 50; display: flex; gap: 8px; }
+    .ctrl-btn { background: rgba(30, 41, 59, 0.9); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .dots-bar { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.7); }
+    .dot { width: 9px; height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.25); cursor: pointer; transition: all 0.3s ease; }
+    .dot.active { width: 24px; background: #ffffff; }
+    body.kiosk-mode .top-bar, body.kiosk-mode .dots-bar { display: none !important; }
 
-    /* アニメーションバリエーション */
-    .anim-slide .slide {
-      transform: translateX(40px);
-    }
-    .anim-slide .slide.active {
-      transform: translateX(0);
-    }
+    /* 設定モーダル */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-overlay.open { display: flex; }
+    .modal-box { width: 100%; max-width: 680px; max-height: 90vh; background: #1e293b; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12); }
+    .modal-head { padding: 14px 20px; background: #0f172a; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 15px; }
+    .modal-content { padding: 16px 20px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 13px; }
+    @media (max-width: 580px) { .modal-content { grid-template-columns: 1fr; } }
+    .panel-card { background: rgba(15, 23, 42, 0.6); padding: 12px 14px; border-radius: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .panel-card h3 { font-size: 13px; color: #38bdf8; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .row select, .row input[type="text"], .row input[type="number"] { background: #0f172a; color: #fff; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; padding: 5px 8px; font-size: 13px; max-width: 155px; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sm-btn { background: #334155; color: #fff; border: none; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .sm-btn.accent { background: #38bdf8; color: #0f172a; }
+  </style>
+</head>
+<body>
+  <div id="app" class="anim-fade">
+    <div class="top-bar">
+      <button class="ctrl-btn" id="prevBtn">◀</button>
+      <button class="ctrl-btn" id="nextBtn">▶</button>
+      <button class="ctrl-btn" id="openSettingsBtn">⚙️ 表示設定 v4</button>
+    </div>
 
-    .anim-zoom .slide {
-      transform: scale(0.94);
-    }
-    .anim-zoom .slide.active {
-      transform: scale(1);
-    }
+    <section class="slide active" data-slide="timer">
+      <div class="timer-container">
+        <div class="timer-ring-wrapper">
+          <svg viewBox="0 0 260 260">
+            <circle class="ring-bg" cx="130" cy="130" r="112"></circle>
+            <circle class="ring-progress" id="ringProgress" cx="130" cy="130" r="112" stroke-dasharray="703.7" stroke-dashoffset="483"></circle>
+          </svg>
+          <div class="timer-text-group">
+            <div class="timer-label">席のご利用時間</div>
+            <div class="timer-value" id="timerValue">12:30</div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    /* =========================================
-       1. 経過時間（タイマー要素のみ・中央配置）
-       ========================================= */
-    .timer-only-container {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      height: 100%;
-    }
+    <section class="slide" data-slide="crowd">
+      <div class="two-col">
+        <div class="col-visual">
+          <div class="chart-top"><span>時間帯別の混雑状況（11:00〜14:00）</span><span style="color: #38bdf8;">現在 12:30</span></div>
+          <div class="bars-area" id="barsArea"></div>
+        </div>
+        <div class="col-info">
+          <div class="pill-badge" id="crowdBadge">● 混雑ピーク時間帯</div>
+          <h1 class="heading-lg" id="crowdTitle">現在、食堂内が大変混み合っています</h1>
+          <p class="desc-text" id="crowdDesc">13:00以降から徐々に空き席が増え始めます。お食事がお済みの方の譲り合いにご協力ください。</p>
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-title">現在の推定空席率</div><div class="stat-num" id="vacancyNum" style="color: #ef4444;">12%</div></div>
+            <div class="stat-box"><div class="stat-title">空いてくる目安</div><div class="stat-num" id="freeTimeNum" style="color: #38bdf8;">13:10頃</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    .timer-ring-box {
-      position: relative;
-      width: min(74dvh, 300px);
-      height: min(74dvh, 300px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+    <section class="slide" data-slide="menu">
+      <div class="two-col">
+        <div class="col-visual food-visual" id="foodVisualBox">
+          <svg id="defaultFoodSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420">
+            <rect width="600" height="420" fill="#1e293b"/>
+            <rect x="45" y="45" width="510" height="330" rx="24" fill="#334155" stroke="#475569" stroke-width="4"/>
+            <ellipse cx="240" cy="185" rx="135" ry="95" fill="#f8fafc"/><ellipse cx="240" cy="185" rx="115" ry="78" fill="#e2e8f0"/>
+            <circle cx="180" cy="165" r="34" fill="#4ade80"/><circle cx="195" cy="150" r="26" fill="#86efac"/>
+            <circle cx="255" cy="165" r="30" fill="#d97706"/><circle cx="295" cy="195" r="28" fill="#b45309"/><circle cx="235" cy="210" r="29" fill="#d97706"/>
+            <ellipse cx="265" cy="185" rx="34" ry="18" fill="#fef08a"/>
+            <circle cx="165" cy="305" r="52" fill="#38bdf8"/><circle cx="165" cy="305" r="42" fill="#ffffff"/>
+            <circle cx="315" cy="305" r="46" fill="#7f1d1d"/><circle cx="315" cy="305" r="37" fill="#b45309"/><circle cx="305" cy="298" r="7" fill="#22c55e"/><circle cx="324" cy="312" r="6" fill="#fef08a"/>
+            <circle cx="445" cy="155" r="44" fill="#f8fafc"/><circle cx="445" cy="155" r="32" fill="#fb923c"/>
+            <rect x="395" y="295" width="130" height="6" rx="3" fill="#fde68a"/><rect x="395" y="308" width="130" height="6" rx="3" fill="#fde68a"/>
+          </svg>
+          <img id="uploadedFoodImg" alt="日替わり定食写真" style="display: none;" />
+        </div>
+        <div class="col-info">
+          <div class="pill-badge orange">🍽️ 本日の日替わり定食</div>
+          <h1 class="heading-lg" id="foodTitle">鶏の唐揚げ＆特製タルタル南蛮定食</h1>
+          <p class="desc-text" id="foodDesc">ごはん・お味噌汁・小鉢付き（ライス大盛り無料 / 840 kcal）</p>
+          <div class="price-line"><div class="price-tag" id="foodPrice">¥550</div><div class="stock-tag" id="foodStock">残り 18 食</div></div>
+        </div>
+      </div>
+    </section>
 
-    .timer-ring-box svg {
-      width: 100%;
-      height: 100%;
-      transform: rotate(-90deg);
-    }
+    <div class="dots-bar" id="dotsBar"></div>
+  </div>
 
-    .ring-bg {
-      fill: none;
-      stroke: rgba(255, 255, 255, 0.1);
-      stroke-width: 14;
-    }
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-box">
+      <div class="modal-head"><span>⚙️ 卓上サイネージ 表示・デモ設定</span><button class="ctrl-btn" id="closeSettingsBtn">閉じる</button></div>
+      <div class="modal-content">
+        <div class="panel-card">
+          <h3>🔄 画面切り替え設定</h3>
+          <div class="row"><label>自動スライド切り替え</label><input type="checkbox" id="autoPlayCheck" checked /></div>
+          <div class="row"><label>切り替え秒数</label>
+            <select id="intervalSelect"><option value="3000">3秒</option><option value="5000" selected>5秒</option><option value="8000">8秒</option><option value="15000">15秒</option></select>
+          </div>
+          <div class="row"><label>アニメーション</label>
+            <select id="animSelect"><option value="anim-fade" selected>フェード</option><option value="anim-slide">横スライド</option></select>
+          </div>
+          <div class="row"><label>表示する画面</label>
+            <div style="display:flex; gap:8px;">
+              <label><input type="checkbox" class="slide-cb" value="timer" checked /> 時間</label>
+              <label><input type="checkbox" class="slide-cb" value="crowd" checked /> 混雑</label>
+              <label><input type="checkbox" class="slide-cb" value="menu" checked /> 定食</label>
+            </div>
+          </div>
+          <div class="btn-group"><button class="sm-btn accent" id="kioskBtn">本番モード (UI非表示)</button></div>
+          <div style="font-size:11px; color:#94a3b8;">※本番モードは画面をダブルクリック/ダブルタップで解除</div>
+        </div>
 
-    .ring-progress {
-      fill: none;
-      stroke: var(--accent-green);
-      stroke-width: 14;
-      stroke-linecap: round;
-      transition: stroke-dashoffset 0.5s linear, stroke 0.4s ease;
-    }
-
-    .timer-center-text {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-    }
-
-    .timer-caption {
-      font-size: clamp(13px, 2vw, 16px);
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      color: var(--text-sub);
-      margin-bottom: 4px;
-    }
-
-    .timer-digits {
-      font-size: clamp(44px, 8.5vw, 72px);
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      line-height: 1.05;
-      color: var(--accent-green);
-      transition: color 0.4s ease;
-    }
-
-    /* =========================================
-       2カラム共通レイアウト（混雑時間・日替わり定食）
-       ========================================= */
-    .two-col-layout {
-      display: grid;
-      grid-template-columns: 1.05fr 0.95fr;
-      gap: clamp(16px, 3vw, 32px);
-      width: 100%;
-      height: 100%;
-      align-items: center;
-      padding: 8px 12px;
-    }
-
-    .visual-panel {
-      width: 100%;
-      height: 100%;
-      max-height: 82dvh;
-      background: rgba(30, 41, 59, 0.75);
-      border-radius: 20px;
-      padding: clamp(14px, 2.5vw, 22px);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      overflow: hidden;
-    }
-
-    .info-panel {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: clamp(8px, 1.8dvh, 16px);
-      padding-right: 8px;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      width: fit-content;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: clamp(12px, 1.6vw, 14px);
-      font-weight: 700;
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--accent-blue);
-    }
-
-    .badge.orange {
-      background: rgba(249, 115, 22, 0.18);
-      color: var(--accent-orange);
-    }
-
-    .main-title {
-      font-size: clamp(22px, 3.6vw, 34px);
-      font-weight: 800;
-      line-height: 1.25;
-    }
-
-    .sub-desc {
-      font-size: clamp(13px, 1.8vw, 16px);
-      color: var(--text-sub);
-      line-height: 1.5;
-    }
-
-    /* =========================================
-       2. 混雑時間グラフ
-       ========================================= */
-    .chart-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 12px;
-    }
-
-    .chart-title {
-      font-size: clamp(13px, 1.7vw, 15px);
-      font-weight: 700;
-      color: var(--text-sub);
-    }
-
-    .chart-bars {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 8px;
-      height: 56dvh;
-      padding-top: 12px;
-    }
-
-    .bar-col {
-      flex: 1;
-      height: 100%;
-      display: flex;
-      flex
+        <div class="panel-card">
+          <h3>🧪 デモ用データ調整</h3>
+          <div class="row"><label>タイマー変更</label>
+            <div class="btn-group">
+              <button class="sm-btn" id="tReset">0分</button><button class="sm-btn" id="tPlus10">+10分</button><button class="sm-btn" id="tWarn">22分(黄)</button><button class="sm-btn" id="tOver">36分(赤)</button>
+            </div>
+          </div>
+          <div class="row"><label>混雑状況</label>
+            <select id="crowdSelect"><option value="peak" selected>混雑ピーク (空席12%)</option><option value="moderate">やや混雑 (空席45%)</option><option value="free">空いている (空席78%)</option></select>
+          </div>
+          <div class="row"><label>定食名</label><input type="text" id="inFoodTitle" value="鶏の唐揚げ＆特製タルタル南蛮定食" /></div>
